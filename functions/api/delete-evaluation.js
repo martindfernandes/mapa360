@@ -24,6 +24,7 @@ export async function onRequest({ request, env }) {
 
     const platformAuth = await platformAdmin(request, env, { action: 'admin_evaluation_delete_attempted', metadata: { evaluation_id: id } });
     if (!platformAuth.ok) return json(platformAuth.status, { error: platformAuth.error, code: platformAuth.code });
+    if (!platformAuth.isOwner) return json(403, { error: 'A exclusão de avaliações é restrita ao Proprietário da plataforma.' });
 
     const { data: evaluation, error: lookupError } = await client.from('m360_invitations')
       .select('id,company_name')
