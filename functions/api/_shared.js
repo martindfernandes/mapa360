@@ -163,6 +163,10 @@ export async function platformAdmin(request, env, { requireMfa = true, action = 
   if (roleError || isPlatformAdmin !== true) {
     return { ok: false, status: 403, error: 'Esta conta não possui permissão de Administrador Global.' };
   }
+  const { data: isPlatformOwner, error: ownerError } = await db.rpc('is_m360_platform_owner', { p_user_id: user.id });
+  if (ownerError || typeof isPlatformOwner !== 'boolean') {
+    return { ok: false, status: 503, error: 'Não foi possível confirmar o nível de permissão administrativa.' };
+  }
 
   // A assinatura e validade do JWT já foram verificadas por getUser().
   // O claim aal é lido apenas depois dessa verificação criptográfica.
@@ -189,5 +193,5 @@ export async function platformAdmin(request, env, { requireMfa = true, action = 
     if (auditError) return { ok: false, status: 503, error: 'Não foi possível registrar a auditoria. Operação bloqueada.' };
   }
 
-  return { ok: true, user, db, assurance };
+  return { ok: true, user, db, assurance, isOwner: isPlatformOwner };
 }
