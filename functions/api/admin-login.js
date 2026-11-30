@@ -18,7 +18,7 @@ export async function onRequest({ request, env }) {
     const body = await parse(request, 2048);
     const username = String(body.username || '').trim().toLowerCase();
     const password = typeof body.password === 'string' ? body.password : '';
-    if (!USERNAME.test(username) || password.length < 12 || password.length > 128) return json(401, { error: 'Usuário ou senha incorretos.' });
+    if (!USERNAME.test(username) || password.length < 8 || password.length > 128) return json(401, { error: 'Usuário ou senha incorretos.' });
 
     let email;
     if (username === OWNER_USERNAME) {
