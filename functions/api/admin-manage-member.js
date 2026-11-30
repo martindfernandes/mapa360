@@ -28,6 +28,9 @@ export async function onRequest({ request, env }) {
     }
     const platformAuth = await platformAdmin(request, env, { action: 'admin_member_action_attempted', targetUserId: userId, metadata: { company_id: companyId, requested_action: action, authorization_reference: action === 'remove_master' ? authorizationReference : null } });
     if (!platformAuth.ok) return json(platformAuth.status, { error: platformAuth.error, code: platformAuth.code });
+    if ((action === 'appoint_master' || action === 'remove_master') && !platformAuth.isOwner) {
+      return json(403, { error: 'A designação e remoção de Administrador Master são restritas ao Proprietário da plataforma.' });
+    }
 
     if (action === 'appoint_master' || action === 'remove_master') {
       const { error: masterError } = await db.rpc('manage_m360_company_master_admin', {
