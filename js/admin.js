@@ -83,7 +83,7 @@ async function startAdminLogin(){
     const username=$('adminUsername').value.trim().toLowerCase();
     const password=$('adminPassword').value;
     if(!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username))throw Error('Identificador inválido. Use de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.');
-    if(password.length<12)throw Error('A senha deve ter pelo menos 12 caracteres.');
+    if(password.length<8)throw Error('Informe sua senha.');
     const response=await fetch('/api/admin-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password}),cache:'no-store'});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.session?.access_token||!result.session?.refresh_token)throw Error(result.error||'Não foi possível iniciar a sessão administrativa.');
