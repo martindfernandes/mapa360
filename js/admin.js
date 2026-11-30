@@ -3,6 +3,7 @@ let token='';
 let supabase=null;
 let pendingFactorId='';
 let pendingChallengeId='';
+let currentAdminIsOwner=false;
 const $=id=>document.getElementById(id);
 const api=async(path,body,query='')=>{
   if(!token)throw Error('Sua sessão administrativa não está ativa. Entre novamente.');
@@ -34,7 +35,9 @@ async function openDashboard(session){
   if(!session?.access_token)throw Error('Sessão não encontrada. Entre novamente.');
   token=session.access_token;
   $('adminPassword').value='';
-  await api('admin-session');
+  const sessionInfo=await api('admin-session');
+  currentAdminIsOwner=sessionInfo.isOwner===true;
+  const adminNav=$('platformAdminsNav');if(adminNav)adminNav.hidden=!currentAdminIsOwner;
   await refresh();
   $('login').classList.add('hidden');
   $('dashboard').classList.remove('hidden');
@@ -79,8 +82,8 @@ async function startAdminLogin(){
     if(!supabase)await initAdminAuth();
     const username=$('adminUsername').value.trim().toLowerCase();
     const password=$('adminPassword').value;
-    if(username!=='admin_mapa360')throw Error('Identificador administrativo inválido.');
-    if(!password)throw Error('Informe sua senha.');
+    if(!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username))throw Error('Identificador inválido. Use de 3 a 30 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.');
+    if(password.length<12)throw Error('A senha deve ter pelo menos 12 caracteres.');
     const response=await fetch('/api/admin-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password}),cache:'no-store'});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.session?.access_token||!result.session?.refresh_token)throw Error(result.error||'Não foi possível iniciar a sessão administrativa.');
@@ -239,7 +242,8 @@ $('rows').addEventListener('click',async e=>{
 
 
 function showAdminPage(page){
-  const allowed=['overview','companyAdmin','assessmentTracking','invitationPanel'];
+  const allowed=['overview','companyAdmin','assessmentTracking','invitationPanel','platformAdmins'];
+  if(page==='platformAdmins'&&!currentAdminIsOwner)page='overview';
   if(!allowed.includes(page)) page='overview';
   document.querySelectorAll('.admin-page').forEach(section=>section.classList.toggle('active',section.id===page));
   document.querySelectorAll('[data-admin-page]').forEach(link=>{
@@ -340,6 +344,19 @@ $('companyAdminRows').addEventListener('click',async event=>{
   }
 });
 
+$('createPlatformAdmin').addEventListener('click',async()=>{
+  const button=$('createPlatformAdmin'),username=$('newAdminUsername').value.trim().toLowerCase(),password=$('newAdminPassword').value;
+  button.disabled=true;
+  try{
+    if(!currentAdminIsOwner)throw Error('Somente o Proprietário pode criar administradores.');
+    const result=await api('admin-create-platform-admin',{username,password});
+    $('newAdminPassword').value='';
+    msg('platformAdminNotice','Acesso '+result.username+' criado como Administrador Global Operacional. No primeiro login, a pessoa deverá configurar o próprio autenticador. Anote e entregue a senha inicial com segurança.');
+    $('newAdminUsername').value='';
+  }catch(error){msg('platformAdminNotice',error.message)}
+  finally{button.disabled=false}
+});
+
 $('adminLogout').addEventListener('click',async()=>{
   $('adminLogout').disabled=true;
   try{if(supabase)await supabase.auth.signOut()}
@@ -349,6 +366,8 @@ $('adminLogout').addEventListener('click',async()=>{
     $('login').classList.remove('hidden');
     $('adminLogout').classList.add('hidden');
     $('adminPassword').value='';
+    currentAdminIsOwner=false;
+    const adminNav=$('platformAdminsNav');if(adminNav)adminNav.hidden=true;
     $('adminLogout').disabled=false;
     setLoginMessage('Sessão encerrada.');
   }
