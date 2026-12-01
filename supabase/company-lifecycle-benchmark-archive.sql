@@ -57,7 +57,102 @@ begin
     select c.id assessment_id,c.company_id,c.completed_year,c.sector_group,c.size_band,c.macro_region,c.instrument_version,
       m.module_id,q.key question_id,
       case when (q.value->>'level') ~ '^[1-5]$' then (q.value->>'level')::numeric end declared_level,
-      case when q.value->>'evStatus'='verificada' and (q.value->>'validatedLevel') ~ '^[1-5]$' then (q.value->>'validatedLevel')::numeric end validated_level
+      case when q.value->>'evStatus'='verificada' and coalesce(q.value->>'validatedLevel',q.value->>'level') ~ '^[1-5]
+    from completed c join public.m360_assessment_modules m on m.assessment_id=c.id and m.status='completed'
+    cross join lateral jsonb_each(m.answers) q
+  ),
+  assessment_module as (
+    select assessment_id,company_id,completed_year,sector_group,size_band,macro_region,instrument_version,module_id,
+      avg(declared_level) declared_avg,avg(validated_level) validated_avg,count(declared_level)::integer scored_answers
+    from answer_values group by assessment_id,company_id,completed_year,sector_group,size_band,macro_region,instrument_version,module_id
+  ),
+  company_module as (
+    select company_id,completed_year,sector_group,size_band,macro_region,module_id,
+      round(avg(declared_avg),2) declared_avg,round(avg(validated_avg),2) validated_avg,
+      sum(scored_answers)::integer scored_answers
+    from assessment_module group by company_id,completed_year,sector_group,size_band,macro_region,module_id
+  ),
+  module_json as (
+    select company_id,completed_year,sector_group,size_band,macro_region,
+      jsonb_object_agg(module_id,jsonb_build_object('declared_avg',declared_avg,'validated_avg',validated_avg,'scored_answers',scored_answers)) scores
+    from company_module group by company_id,completed_year,sector_group,size_band,macro_region
+  ),
+  dimension_values as (
+    select company_id,completed_year,sector_group,size_band,macro_region,
+      case when question_id in ('q1','q2','q3') then 'processos'
+        when question_id in ('q4','q5','q6') then 'pessoas'
+        when question_id in ('q7','q8','q9') then 'dados'
+        when question_id in ('q10','q11','q12') then 'tecnologia'
+        when question_id in ('q13','q14','q15') then 'seguranca'
+        when question_id in ('q16','q17','q18') then 'resultados' end dimension_id,
+      declared_level,validated_level
+    from answer_values where module_id='geral'
+  ),
+  company_dimension as (
+    select company_id,completed_year,sector_group,size_band,macro_region,dimension_id,
+      round(avg(declared_level),2) declared_avg,round(avg(validated_level),2) validated_avg,
+      count(declared_level)::integer scored_answers
+    from dimension_values where dimension_id is not null
+    group by company_id,completed_year,sector_group,size_band,macro_region,dimension_id
+  ),
+  dimension_json as (
+    select company_id,completed_year,sector_group,size_band,macro_region,
+      jsonb_object_agg(dimension_id,jsonb_build_object('declared_avg',declared_avg,'validated_avg',validated_avg,'scored_answers',scored_answers)) scores
+    from company_dimension group by company_id,completed_year,sector_group,size_band,macro_region
+  ),
+  company_cohorts as (
+    select distinct company_id,completed_year,sector_group,size_band,macro_region,
+      max(instrument_version) over(partition by company_id,completed_year,sector_group,size_band,macro_region) instrument_version
+    from completed
+  )
+  insert into private.m360_benchmark_archive(completed_year,sector_group,size_band,macro_region,instrument_version,dimension_scores,module_scores)
+  select c.completed_year,c.sector_group,c.size_band,c.macro_region,c.instrument_version,
+    coalesce(d.scores,'{}'::jsonb),coalesce(m.scores,'{}'::jsonb)
+  from company_cohorts c
+  left join dimension_json d using(company_id,completed_year,sector_group,size_band,macro_region)
+  left join module_json m using(company_id,completed_year,sector_group,size_band,macro_region)
+  where d.scores is not null or m.scores is not null;
+
+  get diagnostics v_archived=row_count;
+  v_result:=public.delete_m360_company_as_owner(p_company_id,p_actor_user_id);
+  return v_result || jsonb_build_object('archived_company_cohorts',v_archived,'archive_mode','company_level_aggregates_only');
+end;
+$function$;
+revoke all on function public.archive_m360_company_as_owner(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.archive_m360_company_as_owner(uuid,uuid) to service_role;
+
+create or replace view private.m360_benchmark_cohorts as
+with cohorts as (
+  select completed_year,sector_group,size_band,macro_region,count(*)::integer sample_size
+  from private.m360_benchmark_archive
+  group by completed_year,sector_group,size_band,macro_region
+  having count(*)>=10
+)
+select c.completed_year,c.sector_group,c.size_band,c.macro_region,c.sample_size,
+  (select jsonb_object_agg(z.k,z.stats) from (
+    select e.key k,jsonb_build_object(
+      'declared_avg',round(avg(nullif(e.value->>'declared_avg','')::numeric),2),
+      'validated_avg',round(avg(nullif(e.value->>'validated_avg','')::numeric),2),
+      'sample_size',count(*)::integer
+    ) stats
+    from private.m360_benchmark_archive a cross join lateral jsonb_each(a.dimension_scores) e
+    where a.completed_year=c.completed_year and a.sector_group is not distinct from c.sector_group
+      and a.size_band is not distinct from c.size_band and a.macro_region is not distinct from c.macro_region
+    group by e.key
+  ) z) dimension_scores,
+  (select jsonb_object_agg(z.k,z.stats) from (
+    select e.key k,jsonb_build_object(
+      'declared_avg',round(avg(nullif(e.value->>'declared_avg','')::numeric),2),
+      'validated_avg',round(avg(nullif(e.value->>'validated_avg','')::numeric),2)
+    ) stats
+    from private.m360_benchmark_archive a cross join lateral jsonb_each(a.module_scores) e
+    where a.completed_year=c.completed_year and a.sector_group is not distinct from c.sector_group
+      and a.size_band is not distinct from c.size_band and a.macro_region is not distinct from c.macro_region
+    group by e.key
+  ) z) module_scores
+from cohorts c;
+revoke all on private.m360_benchmark_cohorts from public,anon,authenticated,service_role;
+ then coalesce(q.value->>'validatedLevel',q.value->>'level')::numeric end validated_level
     from completed c join public.m360_assessment_modules m on m.assessment_id=c.id and m.status='completed'
     cross join lateral jsonb_each(m.answers) q
   ),
