@@ -57,7 +57,7 @@ begin
     select c.id assessment_id,c.company_id,c.completed_year,c.sector_group,c.size_band,c.macro_region,c.instrument_version,
       m.module_id,q.key question_id,
       case when (q.value->>'level') ~ '^[1-5]$' then (q.value->>'level')::numeric end declared_level,
-      case when q.value->>'evStatus'='verificada' and coalesce(q.value->>'validatedLevel',q.value->>'level') ~ '^[1-5]
+      case when q.value->>'evStatus'='verificada' and coalesce(q.value->>'validatedLevel',q.value->>'level') ~ '^[1-5]$' then coalesce(q.value->>'validatedLevel',q.value->>'level')::numeric end validated_level
     from completed c join public.m360_assessment_modules m on m.assessment_id=c.id and m.status='completed'
     cross join lateral jsonb_each(m.answers) q
   ),
