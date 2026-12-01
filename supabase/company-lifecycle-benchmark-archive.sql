@@ -123,12 +123,12 @@ grant execute on function public.archive_m360_company_as_owner(uuid,uuid) to ser
 
 create or replace view private.m360_benchmark_cohorts as
 with cohorts as (
-  select completed_year,sector_group,size_band,macro_region,count(*)::integer sample_size
+  select completed_year,sector_group,size_band,macro_region,instrument_version,count(*)::integer sample_size
   from private.m360_benchmark_archive
-  group by completed_year,sector_group,size_band,macro_region
+  group by completed_year,sector_group,size_band,macro_region,instrument_version
   having count(*)>=10
 )
-select c.completed_year,c.sector_group,c.size_band,c.macro_region,c.sample_size,
+select c.completed_year,c.sector_group,c.size_band,c.macro_region,c.instrument_version,c.sample_size,
   (select jsonb_object_agg(z.k,z.stats) from (
     select e.key k,jsonb_build_object(
       'declared_avg',round(avg(nullif(e.value->>'declared_avg','')::numeric),2),
@@ -138,6 +138,7 @@ select c.completed_year,c.sector_group,c.size_band,c.macro_region,c.sample_size,
     from private.m360_benchmark_archive a cross join lateral jsonb_each(a.dimension_scores) e
     where a.completed_year=c.completed_year and a.sector_group is not distinct from c.sector_group
       and a.size_band is not distinct from c.size_band and a.macro_region is not distinct from c.macro_region
+      and a.instrument_version is not distinct from c.instrument_version
     group by e.key
   ) z) dimension_scores,
   (select jsonb_object_agg(z.k,z.stats) from (
