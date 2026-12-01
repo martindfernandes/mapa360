@@ -242,7 +242,7 @@ $('rows').addEventListener('click',async e=>{
 
 
 function showAdminPage(page){
-  const allowed=['overview','companyAdmin','assessmentTracking','invitationPanel','platformAdmins'];
+  const allowed=['overview','companyAdmin','assessmentTracking','invitationPanel','platformAdmins','security'];
   if(page==='platformAdmins'&&!currentAdminIsOwner)page='overview';
   if(!allowed.includes(page)) page='overview';
   document.querySelectorAll('.admin-page').forEach(section=>section.classList.toggle('active',section.id===page));
@@ -355,6 +355,37 @@ $('createPlatformAdmin').addEventListener('click',async()=>{
     $('newAdminUsername').value='';
   }catch(error){msg('platformAdminNotice',error.message)}
   finally{button.disabled=false}
+});
+
+$('changeAdminPassword').addEventListener('click',async()=>{
+  const button=$('changeAdminPassword');
+  const currentPassword=$('currentAdminPassword').value;
+  const newPassword=$('newAdminPasswordChange').value;
+  const confirmation=$('confirmAdminPasswordChange').value;
+  button.disabled=true;
+  msg('passwordChangeNotice','Validando os dados e a identidade…');
+  try{
+    if(!currentPassword)throw Error('Informe sua senha atual.');
+    if(newPassword.length<14||newPassword.length>128)throw Error('A nova senha deve ter entre 14 e 128 caracteres.');
+    if(!/[a-z]/.test(newPassword)||!/[A-Z]/.test(newPassword)||!/[0-9]/.test(newPassword)||!/[^A-Za-z0-9]/.test(newPassword))throw Error('Use letras maiúsculas e minúsculas, número e símbolo.');
+    if(newPassword!==confirmation)throw Error('A confirmação da nova senha não confere.');
+    if(newPassword===currentPassword)throw Error('A nova senha deve ser diferente da senha atual.');
+    await api('admin-change-password',{currentPassword,newPassword});
+    $('currentAdminPassword').value='';
+    $('newAdminPasswordChange').value='';
+    $('confirmAdminPasswordChange').value='';
+    msg('passwordChangeNotice','Senha alterada com sucesso. Por segurança, você será desconectado. Entre novamente usando a nova senha e seu autenticador.');
+    await supabase.auth.signOut();
+    token='';
+    $('dashboard').classList.add('hidden');
+    $('login').classList.remove('hidden');
+    $('adminLogout').classList.add('hidden');
+    $('adminPassword').value='';
+    currentAdminIsOwner=false;
+    const adminNav=$('platformAdminsNav');if(adminNav)adminNav.hidden=true;
+    setLoginMessage('Senha alterada. Entre com a nova senha.');
+  }catch(error){msg('passwordChangeNotice',error.message||'Não foi possível alterar a senha.');}
+  finally{button.disabled=false;}
 });
 
 $('adminLogout').addEventListener('click',async()=>{
