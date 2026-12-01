@@ -26,7 +26,7 @@ Gerar protocolo aleatório, registrar data, categoria do pedido, controlador res
 Confirmação, acesso, correção, anonimização, bloqueio, eliminação quando cabível, informação sobre compartilhamento, portabilidade quando aplicável e revisão de decisões automatizadas nos termos legais.
 
 ## Prazos
-Aplicar os prazos da LGPD e da regulamentação da ANPD conforme o pedido. Não prometer prazo único para todas as solicitações; validar o caso e registrar o fundamento.
+Aplicar os prazos da LGPD e da regulamentação da ANPD conforme o pedido. Para declaração simplificada de confirmação/acesso, observar o prazo de até 15 dias do art. 15 da Resolução CD/ANPD nº 2/2022 quando aplicável. A regra do art. 14 dessa resolução prevê prazo em dobro para agentes de pequeno porte em hipóteses específicas, inclusive solicitações dos titulares e declaração completa, desde que o agente seja elegível. Não presumir enquadramento automático. Não prometer prazo único; validar o tipo de pedido e registrar o fundamento.
 
 ## Não fazer
 - Não excluir conta Auth com vínculo válido ou papel administrativo global.
