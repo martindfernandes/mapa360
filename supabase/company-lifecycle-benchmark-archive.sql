@@ -246,3 +246,68 @@ select c.completed_year,c.sector_group,c.size_band,c.macro_region,c.sample_size,
   ) z) module_scores
 from cohorts c;
 revoke all on private.m360_benchmark_cohorts from public,anon,authenticated,service_role;
+
+
+-- Atualização: preserva contas ligadas a registros operacionais de outras empresas.
+create or replace function public.delete_m360_company_as_owner(p_company_id uuid,p_actor_user_id uuid)
+returns jsonb language plpgsql security definer
+set search_path=pg_catalog,public,private,auth,pg_temp
+as $function$
+declare
+  v_company public.m360_companies%rowtype;
+  v_member_count integer:=0;
+  v_assessment_count integer:=0;
+  v_invitation_count integer:=0;
+  v_event_count integer:=0;
+  v_user_ids uuid[]:=array[]::uuid[];
+begin
+  if p_company_id is null or p_actor_user_id is null then raise exception 'invalid_request' using errcode='22023'; end if;
+  if not exists(select 1 from private.m360_platform_roles where user_id=p_actor_user_id and role='platform_admin' and is_active=true and is_platform_owner=true) then
+    raise exception 'platform_owner_required' using errcode='42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_company_id::text,1));
+  select * into v_company from public.m360_companies where id=p_company_id for update;
+  if not found then raise exception 'company_not_found' using errcode='P0002'; end if;
+
+  select count(*) into v_member_count from public.m360_company_members where company_id=p_company_id;
+  select count(*) into v_assessment_count from public.m360_assessments where company_id=p_company_id;
+  select count(*) into v_invitation_count from public.m360_company_invitations where company_id=p_company_id;
+  select count(*) into v_event_count from public.m360_assessment_events where company_id=p_company_id;
+
+  select coalesce(array_agg(distinct candidates.user_id),array[]::uuid[])
+  into v_user_ids
+  from (
+    select user_id from public.m360_company_members where company_id=p_company_id
+    union
+    select created_by from public.m360_companies where id=p_company_id and created_by is not null
+  ) candidates
+  where candidates.user_id<>p_actor_user_id
+    and not exists(select 1 from public.m360_company_members m where m.user_id=candidates.user_id and m.company_id<>p_company_id)
+    and not exists(select 1 from private.m360_platform_roles r where r.user_id=candidates.user_id)
+    and not exists(select 1 from public.m360_assessment_events e where e.actor_user_id=candidates.user_id and e.company_id<>p_company_id)
+    and not exists(select 1 from public.m360_assessments a where a.company_id<>p_company_id and (a.created_by=candidates.user_id or a.updated_by=candidates.user_id))
+    and not exists(select 1 from public.m360_assessment_modules m where m.company_id<>p_company_id and (m.assigned_user_id=candidates.user_id or m.updated_by=candidates.user_id))
+    and not exists(select 1 from public.m360_company_members m where m.company_id<>p_company_id and m.invited_by=candidates.user_id)
+    and not exists(select 1 from public.m360_company_invitations i where i.company_id<>p_company_id and (i.invited_by=candidates.user_id or i.accepted_by=candidates.user_id))
+    and not exists(select 1 from public.m360_invitations i where i.created_by_user_id=candidates.user_id and i.company_id is distinct from p_company_id)
+    and not exists(select 1 from private.m360_member_security_events e where (e.actor_user_id=candidates.user_id or e.target_user_id=candidates.user_id) and e.company_id<>p_company_id)
+    and not exists(select 1 from private.m360_member_password_resets r where (r.requested_by=candidates.user_id or r.target_user_id=candidates.user_id) and r.company_id<>p_company_id)
+    and not exists(select 1 from public.m360_company_invitations i where i.invited_by=candidates.user_id and i.company_id<>p_company_id)
+    and not exists(select 1 from public.m360_companies c where c.created_by=candidates.user_id and c.id<>p_company_id);
+
+  delete from public.m360_invitations where company_id=p_company_id;
+  delete from public.m360_assessment_events where company_id=p_company_id;
+  update public.m360_assessments set source_assessment_id=null where company_id=p_company_id and source_assessment_id is not null;
+  delete from public.m360_assessments where company_id=p_company_id;
+  delete from public.m360_companies where id=p_company_id;
+
+  return jsonb_build_object(
+    'ok',true,'company_name',v_company.name,
+    'members_deleted',v_member_count,'assessments_deleted',v_assessment_count,
+    'company_invitations_deleted',v_invitation_count,'assessment_events_deleted',v_event_count,
+    'eligible_auth_user_ids',to_jsonb(v_user_ids)
+  );
+end;
+$function$;
+revoke all on function public.delete_m360_company_as_owner(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.delete_m360_company_as_owner(uuid,uuid) to service_role;
