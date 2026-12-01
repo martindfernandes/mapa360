@@ -82,5 +82,9 @@ Conecte a pasta a um repositório GitHub e publique pelo Netlify. Build command:
 
 O Diagnóstico geral é o único módulo obrigatório. Todos os demais módulos são opcionais e selecionáveis independentemente do segmento: Perguntas do segmento, Ramo e produtos, PPCP, Automação de processos, Dados e BI, Processos administrativos e Gestão de projetos. Os quatro módulos transversais novos têm 10 perguntas cada. Consulte `CHANGELOG-1.1.0.md`.
 
+## Governança, privacidade e LGPD
+
+A documentação interna de adequação à LGPD está em [`docs/lgpd/README.md`](docs/lgpd/README.md). Inclui inventário de dados, minutas de aviso de privacidade/termos, retenção, direitos dos titulares, resposta a incidentes e minuta controlador-operador. **Os documentos são minutas internas e não devem ser apresentados como políticas vigentes até preencher os dados institucionais, confirmar fornecedores/bases legais e obter revisão jurídica.**
+
 ## Hospedagem Cloudflare Pages
 A versão 1.1.1 utiliza Cloudflare Pages Functions em `functions/api/`. Consulte `CONFIGURACAO-DEPLOY.md` para rotas e variáveis de ambiente.
