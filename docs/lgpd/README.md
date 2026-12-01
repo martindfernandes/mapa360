@@ -12,9 +12,10 @@
 ## Restrições técnicas e financeiras
 - Desenvolvimento somente na branch `v1` e no projeto Supabase DEV `mapa360-dev` (`adelbfwfyferfqudhuka`).
 - Não alterar produção, não contratar serviços e não depender de recursos pagos.
-- Supabase Free: projeto com 500 MB de banco, sem backups automáticos, pausa após uma semana de inatividade e logs de auditoria do Auth por 24 horas; limites devem ser conferidos no painel e na página oficial antes de decisões operacionais. O plano também não oferece backups automáticos/PITR.
+- Supabase Free (documentação consultada em 01/12/2026): até 2 projetos Free por organização, 500 MB de banco por projeto, 1 GB de Storage, 5 GB de egress, 50.000 MAU e 500.000 invocações de Edge Functions; projeto pode pausar após 7 dias de baixa atividade; não há backups automáticos diários nem PITR. Recomenda-se exportação manual periódica e cópia externa protegida. A proteção contra senhas vazadas está disponível apenas no Pro ou superior. Logs de auditoria Auth e retenção de logs dependem do plano/configuração; não fixar prazo de 24h sem confirmar no painel.
 - Não assumir que logs do provedor substituem os registros internos de auditoria.
 - Não guardar dados pessoais em tabelas públicas para facilitar o atendimento LGPD; manter dados operacionais sob o modelo de autorização existente.
+- Cloudflare Pages Free: até 500 builds/mês, 1 build simultâneo, até 20.000 arquivos por site e 25 MiB por arquivo. Pages Functions consomem a quota Workers Free: 100.000 requisições/dia e 10 ms CPU por invocação. Não depender de Workers Paid, Logpush, WAF pago ou funcionalidades de plano superior.
 
 ## Documentos
 1. [Inventário de dados e operações](inventario-de-dados.md)
