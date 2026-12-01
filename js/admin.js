@@ -37,7 +37,7 @@ async function openDashboard(session){
   $('adminPassword').value='';
   const sessionInfo=await api('admin-session');
   currentAdminIsOwner=sessionInfo.isOwner===true;
-  const adminNav=$('platformAdminsNav');if(adminNav)adminNav.hidden=!currentAdminIsOwner;
+  const adminNav=$('platformAdminsNav');if(adminNav)adminNav.hidden=!currentAdminIsOwner;const signupLinkButton=$('generateCompanySignupLink');if(signupLinkButton)signupLinkButton.hidden=!currentAdminIsOwner;
   await refresh();
   $('login').classList.add('hidden');
   $('dashboard').classList.remove('hidden');
@@ -266,7 +266,7 @@ async function refreshCompanies(){
   const notice=$('companyAdminNotice'), target=$('companyAdminRows');
   notice.textContent='Carregando empresas e usuários…';
   const data=await api('admin-companies');
-  const companies=data.companies||[];
+  const companies=data.companies||[];window.__m360CompanyCache=companies;
   const totals=data.totals||{};
   const metric=(label,value,detail)=>'<article class="metric-card"><span>'+label+'</span><strong>'+Number(value||0).toLocaleString('pt-BR')+'</strong><small class="muted">'+detail+'</small></article>';
   const metrics='<div class="admin-metrics company-admin-metrics">'+
@@ -307,7 +307,7 @@ async function refreshCompanies(){
     const assessmentRows=(company.assessments||[]).map(item=>'<tr><td>'+esc(item.title||'Avaliação sem título')+'</td><td>'+esc(item.status==='completed'?'Concluída':item.status==='in_progress'?'Em andamento':'Rascunho')+'</td><td>'+esc(fmtDate(item.created_at))+'</td><td>'+esc(fmtDate(item.updated_at))+'</td></tr>').join('');
     $('companyDetailTitle').textContent=company.name||'Empresa';
     $('companyDetailSubtitle').textContent='Cadastro em '+fmtDate(company.created_at)+' · '+members.length+' usuário(s) vinculado(s)';
-    $('companyDetailContent').innerHTML='<div class="admin-metrics company-admin-metrics"><article class="metric-card"><span>Usuários</span><strong>'+members.length+'</strong></article><article class="metric-card"><span>Avaliações</span><strong>'+Number(ac.total||0)+'</strong></article><article class="metric-card"><span>Concluídas</span><strong>'+Number(ac.completed||0)+'</strong></article></div><section class="company-detail-section"><h4>Usuários e permissões</h4><div class="company-table-wrap"><table><thead><tr><th>Usuário</th><th>Perfil</th><th>Acesso</th><th>Conta criada em</th><th>Último acesso</th><th>Vinculado em</th><th>Ações</th></tr></thead><tbody>'+ (rows||'<tr><td colspan="7">Nenhum usuário vinculado.</td></tr>')+'</tbody></table></div></section><section class="company-detail-section"><h4>Avaliações da empresa</h4><div class="company-status-pills"><span>'+Number(ac.total||0)+' total</span><span>'+Number(ac.draft||0)+' rascunho(s)</span><span>'+Number(ac.in_progress||0)+' em andamento</span><span>'+Number(ac.completed||0)+' concluída(s)</span></div><div class="company-table-wrap"><table><thead><tr><th>Avaliação</th><th>Status</th><th>Criada em</th><th>Atualizada em</th></tr></thead><tbody>'+(assessmentRows||'<tr><td colspan="4">Esta empresa ainda não criou uma avaliação.</td></tr>')+'</tbody></table></div><p class="muted">Última atividade: '+esc(fmtDate(company.last_assessment_activity))+'</p></section>';
+    $('companyDetailContent').innerHTML='<div class="admin-metrics company-admin-metrics"><article class="metric-card"><span>Usuários</span><strong>'+members.length+'</strong></article><article class="metric-card"><span>Avaliações</span><strong>'+Number(ac.total||0)+'</strong></article><article class="metric-card"><span>Concluídas</span><strong>'+Number(ac.completed||0)+'</strong></article></div>'+(currentAdminIsOwner?'<p><button type="button" class="danger" data-delete-company="'+esc(company.id)+'">Excluir empresa definitivamente</button></p>':'')+'<section class="company-detail-section"><h4>Usuários e permissões</h4><div class="company-table-wrap"><table><thead><tr><th>Usuário</th><th>Perfil</th><th>Acesso</th><th>Conta criada em</th><th>Último acesso</th><th>Vinculado em</th><th>Ações</th></tr></thead><tbody>'+ (rows||'<tr><td colspan="7">Nenhum usuário vinculado.</td></tr>')+'</tbody></table></div></section><section class="company-detail-section"><h4>Avaliações da empresa</h4><div class="company-status-pills"><span>'+Number(ac.total||0)+' total</span><span>'+Number(ac.draft||0)+' rascunho(s)</span><span>'+Number(ac.in_progress||0)+' em andamento</span><span>'+Number(ac.completed||0)+' concluída(s)</span></div><div class="company-table-wrap"><table><thead><tr><th>Avaliação</th><th>Status</th><th>Criada em</th><th>Atualizada em</th></tr></thead><tbody>'+(assessmentRows||'<tr><td colspan="4">Esta empresa ainda não criou uma avaliação.</td></tr>')+'</tbody></table></div><p class="muted">Última atividade: '+esc(fmtDate(company.last_assessment_activity))+'</p></section>';
     $('companyCardGrid').hidden=true;
     target.querySelector('.company-admin-metrics').hidden=true;
     $('companyDetailOverlay').hidden=false;
@@ -319,7 +319,36 @@ async function refreshCompanies(){
   notice.textContent=companies.length+' empresa(s) carregada(s).'+(data.truncated?.assessments?' A consulta de avaliações atingiu o limite de 5.000 registros.':'');
 }
 $('refreshCompanies').onclick=()=>refreshCompanies().catch(e=>msg('companyAdminNotice',e.message));
+$('generateCompanySignupLink')?.addEventListener('click',async()=>{
+  if(!currentAdminIsOwner){msg('companyAdminNotice','Somente o Proprietário pode gerar o link comercial.');return;}
+  const url=new URL('/conta.html?cadastro=1&entrada=admin',location.origin).toString();
+  $('companySignupUrl').value=url;$('companySignupLinkResult').hidden=false;
+  try{await navigator.clipboard.writeText(url);msg('companyAdminNotice','Link de cadastro administrativo gerado e copiado. Envie ao responsável pela empresa.');}
+  catch{$('companySignupUrl').focus();$('companySignupUrl').select();msg('companyAdminNotice','Link gerado. Copie o endereço exibido e compartilhe com o responsável.');}
+});
+$('copyCompanySignupLink')?.addEventListener('click',async()=>{
+  const input=$('companySignupUrl');if(!input?.value)return;
+  try{await navigator.clipboard.writeText(input.value);msg('companyAdminNotice','Link copiado.');}
+  catch{input.focus();input.select();msg('companyAdminNotice','Selecione o endereço e copie.');}
+});
 $('companyAdminRows').addEventListener('click',async event=>{
+  const deleteButton=event.target.closest('[data-delete-company]');
+  if(deleteButton){
+    if(!currentAdminIsOwner){msg('companyAdminNotice','Somente o Proprietário pode excluir empresas.');return;}
+    const companyId=deleteButton.dataset.deleteCompany;
+    const company=(window.__m360CompanyCache||[]).find(item=>item.id===companyId);
+    const companyName=company?.name||$('companyDetailTitle').textContent;
+    const typed=await adminDialog({title:'Excluir empresa definitivamente',message:'Esta ação apagará a empresa, seus membros, convites, avaliações, respostas e históricos. Contas globais e usuários ligados a outras empresas serão preservados.\n\nDigite exatamente o nome da empresa: '+companyName,accept:'Excluir definitivamente',inputLabel:'Nome da empresa',danger:true});
+    if(typed===null)return;
+    if(String(typed).trim().toLocaleLowerCase('pt-BR')!==String(companyName).trim().toLocaleLowerCase('pt-BR')){msg('companyAdminNotice','O nome digitado não corresponde. Nada foi excluído.');return;}
+    deleteButton.disabled=true;
+    try{
+      const result=await api('admin-delete-company',{company_id:companyId,confirmation:companyName});
+      msg('companyAdminNotice','Empresa excluída. '+Number(result.members_deleted||0)+' vínculo(s), '+Number(result.assessments_deleted||0)+' avaliação(ões) e '+Number(result.auth_accounts_deleted||0)+' conta(s) exclusiva(s) removida(s).');
+      await refreshCompanies();
+    }catch(error){msg('companyAdminNotice',error.message);deleteButton.disabled=false;}
+    return;
+  }
   const button=event.target.closest('[data-member-action]');
   if(!button)return;
   const action=button.dataset.memberAction, companyId=button.dataset.companyId, userId=button.dataset.userId;
