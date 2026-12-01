@@ -11,20 +11,25 @@ export async function onRequest({ request, env }) {
     const db = supabase(env);
     const ip = request.headers.get('cf-connecting-ip');
     if (!ip) return json(503, { error: 'Proteção temporariamente indisponível.' });
-    if (!(await consumeRateLimit(env, db, 'platform-admin-delete-company', ip, 3, 3600))) {
-      return json(429, { error: 'Limite de exclusões atingido. Aguarde e tente novamente.' });
+    if (!(await consumeRateLimit(env, db, 'platform-admin-company-lifecycle', ip, 3, 3600))) {
+      return json(429, { error: 'Limite de operações de encerramento atingido. Aguarde e tente novamente.' });
     }
-
-    const auth = await platformAdmin(request, env, { requireMfa: true, action: 'company_deletion_attempted' });
-    if (!auth.ok) return json(auth.status, { error: auth.error, code: auth.code });
-    if (auth.isOwner !== true) return json(403, { error: 'Somente o Proprietário pode excluir empresas.' });
 
     const body = await parse(request, 4096);
+    const mode = String(body.mode || '');
     const companyId = String(body.company_id || '');
     const confirmation = String(body.confirmation || '').trim();
-    if (!UUID.test(companyId) || confirmation.length < 2 || confirmation.length > 180) {
-      return json(400, { error: 'Dados da exclusão inválidos.' });
+    if (!['archive', 'delete'].includes(mode) || !UUID.test(companyId) || confirmation.length < 2 || confirmation.length > 180) {
+      return json(400, { error: 'Dados da operação inválidos.' });
     }
+
+    const auth = await platformAdmin(request, env, {
+      requireMfa: true,
+      action: 'company_lifecycle_attempted',
+      metadata: { company_id: companyId, mode }
+    });
+    if (!auth.ok) return json(auth.status, { error: auth.error, code: auth.code });
+    if (auth.isOwner !== true) return json(403, { error: 'Somente o Proprietário pode encerrar ou excluir empresas.' });
 
     const { data: company, error: companyError } = await db.from('m360_companies')
       .select('id,name').eq('id', companyId).maybeSingle();
@@ -34,19 +39,19 @@ export async function onRequest({ request, env }) {
       return json(409, { error: 'A confirmação não corresponde ao nome da empresa.' });
     }
 
-    const { data, error } = await db.rpc('delete_m360_company_as_owner', {
+    const rpcName = mode === 'archive' ? 'archive_m360_company_as_owner' : 'delete_m360_company_as_owner';
+    const { data, error } = await db.rpc(rpcName, {
       p_company_id: companyId,
       p_actor_user_id: auth.user.id
     });
     if (error) {
       const detail = error.message || '';
-      if (detail.includes('platform_owner_required')) return json(403, { error: 'Somente o Proprietário pode excluir empresas.' });
+      if (detail.includes('platform_owner_required')) return json(403, { error: 'Somente o Proprietário pode executar esta operação.' });
       if (detail.includes('company_not_found')) return json(404, { error: 'Empresa não encontrada.' });
-      return json(409, { error: 'Não foi possível excluir a empresa com segurança. Nenhum dado foi removido.' });
+      return json(409, { error: 'Não foi possível concluir a operação com segurança. Nenhum dado foi removido.' });
     }
 
-    let deleted = 0;
-    let failed = 0;
+    let deleted = 0, failed = 0;
     for (const userId of (data?.eligible_auth_user_ids || [])) {
       if (userId === auth.user.id) continue;
       const { error: deleteError } = await db.auth.admin.deleteUser(userId);
@@ -54,15 +59,17 @@ export async function onRequest({ request, env }) {
       else deleted++;
     }
 
+    const action = mode === 'archive' ? 'company_closed_benchmark_preserved' : 'company_deleted_permanently';
     const { error: auditError } = await db.rpc('audit_m360_platform_admin_action', {
       p_actor_user_id: auth.user.id,
-      p_action: 'company_deleted',
+      p_action: action,
       p_target_user_id: null,
       p_metadata: {
         company_id: companyId,
         company_name: data.company_name,
         members_deleted: data.members_deleted,
         assessments_deleted: data.assessments_deleted,
+        archived_company_cohorts: data.archived_company_cohorts || 0,
         auth_accounts_deleted: deleted,
         auth_account_deletion_failures: failed
       }
@@ -70,16 +77,16 @@ export async function onRequest({ request, env }) {
 
     return json(200, {
       ok: true,
+      mode,
       company_name: data.company_name,
       members_deleted: data.members_deleted,
       assessments_deleted: data.assessments_deleted,
-      company_invitations_deleted: data.company_invitations_deleted,
-      assessment_events_deleted: data.assessment_events_deleted,
+      archived_company_cohorts: data.archived_company_cohorts || 0,
       auth_accounts_deleted: deleted,
       auth_account_deletion_failures: failed,
       audit_recorded: !auditError
     });
   } catch {
-    return json(500, { error: 'Falha interna ao excluir empresa.' });
+    return json(500, { error: 'Falha interna ao processar o ciclo de vida da empresa.' });
   }
 }
