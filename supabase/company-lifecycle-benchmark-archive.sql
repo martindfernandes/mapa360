@@ -110,7 +110,8 @@ begin
     coalesce(d.scores,'{}'::jsonb),coalesce(m.scores,'{}'::jsonb)
   from company_cohorts c
   left join dimension_json d using(company_id,completed_year,sector_group,size_band,macro_region)
-  left join module_json m using(company_id,completed_year,sector_group,size_band,macro_region);
+  left join module_json m using(company_id,completed_year,sector_group,size_band,macro_region)
+  where d.scores is not null or m.scores is not null;
 
   get diagnostics v_archived=row_count;
   v_result:=public.delete_m360_company_as_owner(p_company_id,p_actor_user_id);
